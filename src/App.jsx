@@ -4,17 +4,14 @@ import {
   Settings, Bell, Phone, MapPin, Calendar, 
   ChevronRight, Play, Pause, SkipForward, SkipBack,
   Mic, Globe, LogOut, Plus, Trash2, X, Search,
-  Menu, Lock, Mail, User as UserIcon
+  Menu, Lock, Mail, User as UserIcon, Edit2, Filter, ChevronLeft
 } from 'lucide-react';
 import axios from 'axios';
 
 // --- CONFIGURATION ---
-// Change this URL to your deployed backend URL when pushing to production
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
-// --- COMPONENTS ---
-
-// 0. Auth Screen (New - Required for Capstone)
+// --- AUTH SCREEN ---
 const AuthScreen = ({ onLogin }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({ name: '', email: '', password: '' });
@@ -31,7 +28,6 @@ const AuthScreen = ({ onLogin }) => {
       const { data } = await axios.post(`${API_BASE_URL}${endpoint}`, formData);
       
       if (isLogin) {
-        // Save JWT to local storage
         localStorage.setItem('token', data.token);
         localStorage.setItem('userName', data.name);
         onLogin(data.name);
@@ -97,15 +93,15 @@ const AuthScreen = ({ onLogin }) => {
   );
 };
 
-// 1. Sidebar Navigation (Desktop)
+// --- SIDEBAR ---
 const Sidebar = ({ currentTab, setCurrentTab, user, onLogout }) => {
   const tabs = [
     { id: 'home', label: 'Home', icon: Home },
-    { id: 'spiritual', label: 'Spiritual Center', icon: Heart },
     { id: 'wellness', label: 'Wellness Hub', icon: Activity },
+    { id: 'social', label: 'Community', icon: Users },
     { id: 'games', label: 'Brain Games', icon: Brain },
     { id: 'yoga', label: 'Yoga Studio', icon: Smile },
-    { id: 'social', label: 'Community', icon: Users },
+    { id: 'spiritual', label: 'Spiritual Center', icon: Heart },
   ];
 
   return (
@@ -160,7 +156,7 @@ const Sidebar = ({ currentTab, setCurrentTab, user, onLogout }) => {
   );
 };
 
-// 2. Top Header
+// --- TOP HEADER ---
 const TopHeader = () => {
   return (
     <header className="bg-white/80 backdrop-blur-md sticky top-0 z-40 border-b border-gray-200 px-8 py-4 flex justify-between items-center ml-0 md:ml-64 transition-all">
@@ -169,7 +165,7 @@ const TopHeader = () => {
            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
            <input 
              type="text" 
-             placeholder="Search activities, medicines..." 
+             placeholder="Search activities..." 
              className="pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-sm w-64 focus:outline-none focus:ring-2 focus:ring-orange-100 focus:border-orange-300 transition-all"
            />
         </div>
@@ -192,7 +188,218 @@ const TopHeader = () => {
   );
 };
 
-// 3. Home Screen
+// --- COMMUNITY SCREEN (NEW - Full CRUD + Search/Sort/Filter/Paginate) ---
+const CommunityScreen = () => {
+  const [posts, setPosts] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All');
+  const [sort, setSort] = useState('desc');
+  const [isCreating, setIsCreating] = useState(false);
+  const [newPost, setNewPost] = useState({ title: '', content: '', category: 'General' });
+  const [editingId, setEditingId] = useState(null);
+
+  const token = localStorage.getItem('token');
+
+  const fetchPosts = async () => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/community`, {
+        params: { page, limit: 3, search, category, sort },
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setPosts(res.data.data);
+      setTotalPages(res.data.pagination.pages);
+    } catch (err) { console.error(err); }
+  };
+
+  useEffect(() => { fetchPosts(); }, [page, search, category, sort]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    try {
+      if (editingId) {
+        await axios.put(`${API_BASE_URL}/community/${editingId}`, newPost, { headers: { Authorization: `Bearer ${token}` } });
+      } else {
+        await axios.post(`${API_BASE_URL}/community`, newPost, { headers: { Authorization: `Bearer ${token}` } });
+      }
+      setIsCreating(false);
+      setEditingId(null);
+      setNewPost({ title: '', content: '', category: 'General' });
+      fetchPosts();
+    } catch (err) { alert('Action failed'); }
+  };
+
+  const handleDelete = async (id) => {
+    if(!confirm('Delete this post?')) return;
+    try {
+      await axios.delete(`${API_BASE_URL}/community/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      fetchPosts();
+    } catch (err) { alert('Delete failed (You can only delete your own posts)'); }
+  };
+
+  const startEdit = (post) => {
+    setNewPost({ title: post.title, content: post.content, category: post.category });
+    setEditingId(post.id);
+    setIsCreating(true);
+  };
+
+  return (
+    <div className="p-8 animate-fade-in max-w-4xl mx-auto">
+      <div className="flex justify-between items-center mb-8">
+        <div>
+          <h2 className="text-3xl font-bold text-gray-800">Community Forum</h2>
+          <p className="text-gray-500">Connect, Share, and Learn</p>
+        </div>
+        <button onClick={() => { setIsCreating(true); setEditingId(null); setNewPost({ title: '', content: '', category: 'General' }); }} className="bg-orange-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-orange-600">
+          <Plus size={18}/> New Post
+        </button>
+      </div>
+
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 mb-6 flex flex-wrap gap-4 items-center">
+        <div className="flex-1 relative">
+          <Search className="absolute left-3 top-2.5 text-gray-400" size={18}/>
+          <input 
+            type="text" placeholder="Search posts..." 
+            className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-200"
+            value={search} onChange={e => setSearch(e.target.value)}
+          />
+        </div>
+        <select value={category} onChange={e => setCategory(e.target.value)} className="p-2 border rounded-lg bg-gray-50">
+          <option value="All">All Topics</option>
+          <option value="Health">Health</option>
+          <option value="Yoga">Yoga</option>
+          <option value="General">General</option>
+        </select>
+        <select value={sort} onChange={e => setSort(e.target.value)} className="p-2 border rounded-lg bg-gray-50">
+          <option value="desc">Newest First</option>
+          <option value="asc">Oldest First</option>
+        </select>
+      </div>
+
+      {isCreating && (
+        <div className="bg-orange-50 p-6 rounded-xl mb-6 border border-orange-100">
+          <h3 className="font-bold text-lg mb-4">{editingId ? 'Edit Post' : 'Create New Post'}</h3>
+          <form onSubmit={handleCreate} className="space-y-4">
+            <input placeholder="Title" required className="w-full p-2 rounded border" value={newPost.title} onChange={e => setNewPost({...newPost, title: e.target.value})} />
+            <textarea placeholder="Share your thoughts..." required className="w-full p-2 rounded border h-24" value={newPost.content} onChange={e => setNewPost({...newPost, content: e.target.value})} />
+            <div className="flex gap-4">
+               <select className="p-2 border rounded" value={newPost.category} onChange={e => setNewPost({...newPost, category: e.target.value})}>
+                 <option value="General">General</option>
+                 <option value="Health">Health</option>
+                 <option value="Yoga">Yoga</option>
+               </select>
+               <div className="flex-1 flex justify-end gap-2">
+                 <button type="button" onClick={() => setIsCreating(false)} className="px-4 py-2 text-gray-500">Cancel</button>
+                 <button type="submit" className="px-6 py-2 bg-orange-500 text-white rounded font-bold">Save</button>
+               </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className="space-y-4">
+        {posts.map(post => (
+          <div key={post.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
+            <div className="flex justify-between items-start mb-2">
+              <h3 className="font-bold text-lg text-gray-800">{post.title}</h3>
+              <span className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">{post.category}</span>
+            </div>
+            <p className="text-gray-600 mb-4">{post.content}</p>
+            <div className="flex justify-between items-center text-xs text-gray-400 border-t pt-3">
+              <span>By {post.user?.name || 'User'} • {new Date(post.createdAt).toLocaleDateString()}</span>
+              <div className="flex gap-2">
+                <button onClick={() => startEdit(post)} className="text-blue-500 hover:underline">Edit</button>
+                <button onClick={() => handleDelete(post.id)} className="text-red-500 hover:underline">Delete</button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex justify-center items-center gap-4 mt-8">
+        <button disabled={page === 1} onClick={() => setPage(p => p - 1)} className="p-2 rounded-full hover:bg-gray-100 disabled:opacity-50"><ChevronLeft/></button>
+        <span className="text-sm font-bold text-gray-600">Page {page} of {totalPages || 1}</span>
+        <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} className="p-2 rounded-full hover:bg-gray-100 disabled:opacity-50"><ChevronRight/></button>
+      </div>
+    </div>
+  );
+};
+
+// --- WELLNESS SCREEN (Updated with Edit) ---
+const WellnessScreen = () => {
+  const [medicines, setMedicines] = useState([]);
+  const [newMed, setNewMed] = useState({ name: '', time: '' });
+  const [editingId, setEditingId] = useState(null);
+  const token = localStorage.getItem('token');
+
+  const fetchMeds = async () => {
+    try {
+      const { data } = await axios.get(`${API_BASE_URL}/medicines`, { headers: { Authorization: `Bearer ${token}` }});
+      setMedicines(data);
+    } catch(e) {}
+  };
+
+  useEffect(() => { fetchMeds(); }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      if (editingId) {
+        // UPDATE Operation
+        await axios.put(`${API_BASE_URL}/medicines/${editingId}`, newMed, { headers: { Authorization: `Bearer ${token}` }});
+      } else {
+        // CREATE Operation
+        await axios.post(`${API_BASE_URL}/medicines`, newMed, { headers: { Authorization: `Bearer ${token}` }});
+      }
+      setNewMed({ name: '', time: '' });
+      setEditingId(null);
+      fetchMeds();
+    } catch(e) {}
+  };
+
+  const handleDelete = async (id) => {
+    await axios.delete(`${API_BASE_URL}/medicines/${id}`, { headers: { Authorization: `Bearer ${token}` }});
+    fetchMeds();
+  };
+
+  const handleEdit = (med) => {
+    setNewMed({ name: med.name, time: med.time });
+    setEditingId(med.id);
+  };
+
+  return (
+    <div className="p-8 animate-fade-in">
+      <h2 className="text-3xl font-bold text-gray-800 mb-6">Wellness Hub</h2>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-1 bg-white p-6 rounded-3xl shadow-sm border h-min">
+          <h3 className="font-bold text-lg mb-4 text-blue-900">{editingId ? 'Edit Medicine' : 'Add Medicine'}</h3>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <input placeholder="Medicine Name" className="w-full p-2 border rounded" value={newMed.name} onChange={e => setNewMed({...newMed, name: e.target.value})} required/>
+            <input type="time" className="w-full p-2 border rounded" value={newMed.time} onChange={e => setNewMed({...newMed, time: e.target.value})} required/>
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 bg-blue-600 text-white py-2 rounded hover:bg-blue-700">{editingId ? 'Update' : 'Add'}</button>
+              {editingId && <button type="button" onClick={() => {setEditingId(null); setNewMed({name:'', time:''})}} className="px-3 bg-gray-200 rounded">Cancel</button>}
+            </div>
+          </form>
+        </div>
+        <div className="lg:col-span-2 space-y-4">
+          {medicines.map(med => (
+            <div key={med.id} className="flex justify-between items-center p-4 bg-white rounded-xl shadow-sm border border-gray-100">
+              <div><h4 className="font-bold">{med.name}</h4><span className="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded">{med.time}</span></div>
+              <div className="flex gap-2">
+                <button onClick={() => handleEdit(med)} className="p-2 text-gray-400 hover:text-blue-500"><Edit2 size={18}/></button>
+                <button onClick={() => handleDelete(med.id)} className="p-2 text-gray-400 hover:text-red-500"><Trash2 size={18}/></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// --- HOME SCREEN (Old Code Preserved) ---
 const HomeScreen = ({ setCurrentTab, userName }) => {
   const date = new Date();
   return (
@@ -220,7 +427,6 @@ const HomeScreen = ({ setCurrentTab, userName }) => {
              </div>
           </div>
         </div>
-
         <div>
            <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
               <Activity className="text-orange-500" /> Quick Actions
@@ -252,7 +458,6 @@ const HomeScreen = ({ setCurrentTab, userName }) => {
            </div>
         </div>
       </div>
-
       <div className="lg:col-span-4 space-y-8">
          <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
             <div className="flex justify-between items-center mb-6">
@@ -270,7 +475,6 @@ const HomeScreen = ({ setCurrentTab, userName }) => {
                ))}
             </div>
          </div>
-
          <div className="bg-orange-50 rounded-3xl p-6 border border-orange-100 relative overflow-hidden">
              <div className="absolute top-0 right-0 p-4 opacity-10">
                 <span className="text-6xl">🕉️</span>
@@ -296,233 +500,7 @@ const HomeScreen = ({ setCurrentTab, userName }) => {
   );
 };
 
-// 4. Spiritual Screen
-const SpiritualScreen = () => {
-  const [isPlaying, setIsPlaying] = useState(false);
-
-  return (
-    <div className="p-8 h-full flex flex-col animate-fade-in">
-       <div className="mb-8">
-          <h2 className="text-3xl font-bold text-gray-800">Spiritual Center</h2>
-          <p className="text-gray-500">Connect with your faith and traditions</p>
-       </div>
-
-       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 flex-1">
-          <div className="grid grid-cols-2 gap-6 h-min">
-             {[
-               { label: 'Bhajan & Aarti', icon: '🎵', desc: 'Listen daily', color: 'bg-gradient-to-br from-pink-500 to-orange-400 text-white' },
-               { label: 'Temple Darshan', icon: '📍', desc: 'Virtual tours', color: 'bg-white border border-gray-100 hover:border-orange-200' },
-               { label: 'Prayer Times', icon: '🕒', desc: 'Daily schedule', color: 'bg-white border border-gray-100 hover:border-orange-200' },
-               { label: 'Festivals', icon: '📅', desc: 'Upcoming events', color: 'bg-white border border-gray-100 hover:border-orange-200' },
-               { label: 'Scriptures', icon: '📖', desc: 'Read Gita/Ramayan', color: 'bg-white border border-gray-100 hover:border-orange-200' },
-               { label: 'Community', icon: '💬', desc: 'Discussion forum', color: 'bg-white border border-gray-100 hover:border-orange-200' },
-             ].map((item, idx) => (
-               <button key={idx} className={`rounded-2xl p-6 flex flex-col justify-between h-40 shadow-sm transition-all hover:shadow-md hover:-translate-y-1 text-left ${item.color}`}>
-                  <span className="text-3xl mb-2 block">{item.icon}</span>
-                  <div>
-                     <h4 className={`font-bold text-lg ${item.color.includes('white') ? 'text-gray-800' : 'text-white'}`}>{item.label}</h4>
-                     <p className={`text-xs ${item.color.includes('white') ? 'text-gray-400' : 'text-orange-100'}`}>{item.desc}</p>
-                  </div>
-               </button>
-             ))}
-          </div>
-
-          <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden flex flex-col">
-             <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-                <h3 className="font-bold text-gray-800 flex items-center gap-2"><span className="text-xl">🎵</span> Now Playing</h3>
-                <div className="flex gap-2">
-                   <button className="p-2 hover:bg-gray-100 rounded-full"><Settings size={18} className="text-gray-400"/></button>
-                </div>
-             </div>
-             <div className="flex-1 bg-orange-500 relative flex flex-col items-center justify-center p-12 text-center text-white">
-                <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
-                <div className="w-48 h-48 bg-gradient-to-tr from-orange-600 to-yellow-500 rounded-full shadow-2xl flex items-center justify-center mb-8 ring-8 ring-white/10">
-                   <span className="text-6xl animate-pulse">🕉️</span>
-                </div>
-                <h2 className="text-3xl font-bold mb-2">Hare Krishna Mahamantra</h2>
-                <p className="text-orange-100 text-lg mb-8">Jagadguru Shri Kripalu Ji Maharaj</p>
-                
-                <div className="w-full max-w-md space-y-4">
-                   <div className="flex items-center gap-4 text-xs font-medium opacity-80">
-                      <span>1:45</span>
-                      <div className="flex-1 h-1.5 bg-black/20 rounded-full overflow-hidden">
-                         <div className="h-full bg-white w-[30%]"></div>
-                      </div>
-                      <span>5:30</span>
-                   </div>
-                   <div className="flex items-center justify-center gap-8">
-                      <button className="p-3 hover:bg-white/10 rounded-full transition-colors"><SkipBack size={32} fill="currentColor"/></button>
-                      <button onClick={() => setIsPlaying(!isPlaying)} className="w-20 h-20 bg-white text-orange-600 rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
-                         {isPlaying ? <Pause size={36} fill="currentColor"/> : <Play size={36} fill="currentColor" className="ml-2"/>}
-                      </button>
-                      <button className="p-3 hover:bg-white/10 rounded-full transition-colors"><SkipForward size={32} fill="currentColor"/></button>
-                   </div>
-                </div>
-             </div>
-          </div>
-       </div>
-    </div>
-  );
-};
-
-// 5. Wellness Screen (Modified to use Express/Prisma Backend)
-const WellnessScreen = () => {
-  const [bp, setBp] = useState('');
-  const [sugar, setSugar] = useState('');
-  const [medicines, setMedicines] = useState([]);
-  const [newMedName, setNewMedName] = useState('');
-  const [newMedTime, setNewMedTime] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  // Get Token for Authenticated Requests
-  const token = localStorage.getItem('token');
-
-  const fetchMedicines = async () => {
-    try {
-      const { data } = await axios.get(`${API_BASE_URL}/medicines`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setMedicines(data);
-    } catch (error) {
-      console.error("Error fetching medicines", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if(token) fetchMedicines();
-  }, []);
-
-  const addMedicine = async (e) => {
-    e.preventDefault();
-    if (!newMedName) return;
-    try {
-      const { data } = await axios.post(`${API_BASE_URL}/medicines`, 
-        { name: newMedName, time: newMedTime || '09:00' },
-        { headers: { Authorization: `Bearer ${token}` }}
-      );
-      setMedicines([...medicines, data]);
-      setNewMedName('');
-      setNewMedTime('');
-    } catch (error) {
-      console.error("Error adding medicine", error);
-    }
-  };
-
-  const deleteMedicine = async (id) => {
-    try {
-      await axios.delete(`${API_BASE_URL}/medicines/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setMedicines(medicines.filter(m => m.id !== id));
-    } catch (error) {
-      console.error("Error deleting", error);
-    }
-  };
-
-  return (
-    <div className="p-8 animate-fade-in">
-       <div className="mb-8 flex justify-between items-end">
-          <div>
-            <h2 className="text-3xl font-bold text-gray-800">Wellness Hub</h2>
-            <p className="text-gray-500">Manage your health vitals and medications</p>
-          </div>
-          <button className="bg-blue-600 text-white px-6 py-3 rounded-full font-bold shadow-md hover:bg-blue-700 transition-colors flex items-center gap-2">
-             <Phone size={18} /> Consult Doctor
-          </button>
-       </div>
-
-       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-1 space-y-6">
-             <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
-                <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-red-600"><Heart size={20} className="fill-red-100"/> Vitals Check</h3>
-                
-                <div className="space-y-6">
-                   <div className="bg-red-50 p-4 rounded-xl">
-                      <label className="text-xs font-bold text-red-800 uppercase tracking-wide mb-2 block">Blood Pressure</label>
-                      <div className="flex gap-2">
-                         <input 
-                           value={bp} onChange={e => setBp(e.target.value)}
-                           className="flex-1 bg-white border border-red-100 rounded-lg px-4 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-200" 
-                           placeholder="120/80" 
-                         />
-                         <button className="bg-red-500 text-white px-4 py-2 rounded-lg font-bold text-sm shadow-sm hover:bg-red-600 transition-colors">Log</button>
-                      </div>
-                   </div>
-
-                   <div className="bg-orange-50 p-4 rounded-xl">
-                      <label className="text-xs font-bold text-orange-800 uppercase tracking-wide mb-2 block">Blood Sugar</label>
-                      <div className="flex gap-2">
-                         <input 
-                           value={sugar} onChange={e => setSugar(e.target.value)}
-                           className="flex-1 bg-white border border-orange-100 rounded-lg px-4 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-orange-200" 
-                           placeholder="100 mg/dL" 
-                         />
-                         <button className="bg-orange-500 text-white px-4 py-2 rounded-lg font-bold text-sm shadow-sm hover:bg-orange-600 transition-colors">Log</button>
-                      </div>
-                   </div>
-                </div>
-             </div>
-
-             <div className="bg-gradient-to-br from-green-500 to-emerald-600 text-white p-6 rounded-3xl shadow-lg">
-                <h3 className="font-bold text-xl mb-2">Yoga for You</h3>
-                <p className="opacity-90 text-sm mb-4">Daily 15 min session to keep BP in control.</p>
-                <button className="bg-white text-green-600 w-full py-3 rounded-xl font-bold hover:bg-green-50 transition-colors">Start Session</button>
-             </div>
-          </div>
-
-          <div className="lg:col-span-2 space-y-6">
-             <div className="bg-white rounded-3xl shadow-sm border border-gray-100 h-full flex flex-col">
-                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-blue-50/50 rounded-t-3xl">
-                   <div>
-                      <h3 className="font-bold text-lg text-blue-900 flex items-center gap-2"><Bell size={20} className="text-blue-500"/> Medicine Schedule</h3>
-                      <p className="text-xs text-blue-400 mt-1">Don't miss a dose</p>
-                   </div>
-                   <form onSubmit={addMedicine} className="flex gap-2">
-                      <input 
-                        value={newMedName} onChange={e => setNewMedName(e.target.value)}
-                        placeholder="Pill Name..." 
-                        className="bg-white border border-blue-100 rounded-lg px-3 py-1.5 text-sm focus:outline-none w-48"
-                      />
-                      <input 
-                         type="time" 
-                         value={newMedTime} onChange={e => setNewMedTime(e.target.value)}
-                         className="bg-white border border-blue-100 rounded-lg px-2 py-1.5 text-sm focus:outline-none"
-                      />
-                      <button type="submit" className="bg-blue-600 text-white p-2 rounded-lg hover:bg-blue-700 transition-colors"><Plus size={18}/></button>
-                   </form>
-                </div>
-                
-                <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 overflow-y-auto">
-                   {loading ? <div className="col-span-2 text-center">Loading Medicines...</div> : 
-                   medicines.length === 0 ? (
-                      <div className="col-span-2 text-center py-12 text-gray-400 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
-                         No medicines added yet. Use the form above.
-                      </div>
-                   ) : (
-                      medicines.map(med => (
-                        <div key={med.id} className="flex items-center justify-between p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:shadow-md transition-shadow group">
-                           <div className="flex items-center gap-4">
-                              <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">Rx</div>
-                              <div>
-                                 <h4 className="font-bold text-gray-800">{med.name}</h4>
-                                 <span className="text-xs font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full">{med.time}</span>
-                              </div>
-                           </div>
-                           <button onClick={() => deleteMedicine(med.id)} className="text-gray-300 hover:text-red-500 transition-colors"><Trash2 size={18}/></button>
-                        </div>
-                      ))
-                   )}
-                </div>
-             </div>
-          </div>
-       </div>
-    </div>
-  );
-};
-
-// 6. Brain Games (Unchanged)
+// --- GAMES SCREEN (Old Code Preserved) ---
 const BrainGamesScreen = () => {
   return (
     <div className="p-8 animate-fade-in">
@@ -530,7 +508,6 @@ const BrainGamesScreen = () => {
           <h2 className="text-4xl font-bold text-gray-800 mb-4">Brain Gym</h2>
           <p className="text-lg text-gray-500">Keep your mind sharp and active with our curated collection of cognitive exercises.</p>
        </div>
-
        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {[
             { title: 'Memory Match', desc: 'Find matching pairs of cards', level: 'Easy', color: 'bg-blue-500', icon: Brain },
@@ -557,7 +534,7 @@ const BrainGamesScreen = () => {
   );
 };
 
-// 7. Yoga Screen (Unchanged)
+// --- YOGA SCREEN (Old Code Preserved) ---
 const YogaScreen = () => {
   return (
     <div className="p-8 animate-fade-in">
@@ -565,7 +542,6 @@ const YogaScreen = () => {
           <h2 className="text-3xl font-bold text-gray-800">Yoga Studio</h2>
           <p className="text-gray-500">Gentle movements tailored for flexibility and peace.</p>
        </div>
-
        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {[
             { title: 'Neck Pain Relief', time: '8 min', level: 'Beginner', color: 'bg-orange-100 text-orange-600' },
@@ -598,8 +574,72 @@ const YogaScreen = () => {
   );
 };
 
-// --- MAIN APP COMPONENT ---
+// --- SPIRITUAL SCREEN (Old Code Preserved) ---
+const SpiritualScreen = () => {
+  const [isPlaying, setIsPlaying] = useState(false);
+  return (
+    <div className="p-8 h-full flex flex-col animate-fade-in">
+       <div className="mb-8">
+          <h2 className="text-3xl font-bold text-gray-800">Spiritual Center</h2>
+          <p className="text-gray-500">Connect with your faith and traditions</p>
+       </div>
+       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 flex-1">
+          <div className="grid grid-cols-2 gap-6 h-min">
+             {[
+               { label: 'Bhajan & Aarti', icon: '🎵', desc: 'Listen daily', color: 'bg-gradient-to-br from-pink-500 to-orange-400 text-white' },
+               { label: 'Temple Darshan', icon: '📍', desc: 'Virtual tours', color: 'bg-white border border-gray-100 hover:border-orange-200' },
+               { label: 'Prayer Times', icon: '🕒', desc: 'Daily schedule', color: 'bg-white border border-gray-100 hover:border-orange-200' },
+               { label: 'Festivals', icon: '📅', desc: 'Upcoming events', color: 'bg-white border border-gray-100 hover:border-orange-200' },
+               { label: 'Scriptures', icon: '📖', desc: 'Read Gita/Ramayan', color: 'bg-white border border-gray-100 hover:border-orange-200' },
+               { label: 'Community', icon: '💬', desc: 'Discussion forum', color: 'bg-white border border-gray-100 hover:border-orange-200' },
+             ].map((item, idx) => (
+               <button key={idx} className={`rounded-2xl p-6 flex flex-col justify-between h-40 shadow-sm transition-all hover:shadow-md hover:-translate-y-1 text-left ${item.color}`}>
+                  <span className="text-3xl mb-2 block">{item.icon}</span>
+                  <div>
+                     <h4 className={`font-bold text-lg ${item.color.includes('white') ? 'text-gray-800' : 'text-white'}`}>{item.label}</h4>
+                     <p className={`text-xs ${item.color.includes('white') ? 'text-gray-400' : 'text-orange-100'}`}>{item.desc}</p>
+                  </div>
+               </button>
+             ))}
+          </div>
+          <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden flex flex-col">
+             <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+                <h3 className="font-bold text-gray-800 flex items-center gap-2"><span className="text-xl">🎵</span> Now Playing</h3>
+                <div className="flex gap-2">
+                   <button className="p-2 hover:bg-gray-100 rounded-full"><Settings size={18} className="text-gray-400"/></button>
+                </div>
+             </div>
+             <div className="flex-1 bg-orange-500 relative flex flex-col items-center justify-center p-12 text-center text-white">
+                <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+                <div className="w-48 h-48 bg-gradient-to-tr from-orange-600 to-yellow-500 rounded-full shadow-2xl flex items-center justify-center mb-8 ring-8 ring-white/10">
+                   <span className="text-6xl animate-pulse">🕉️</span>
+                </div>
+                <h2 className="text-3xl font-bold mb-2">Hare Krishna Mahamantra</h2>
+                <p className="text-orange-100 text-lg mb-8">Jagadguru Shri Kripalu Ji Maharaj</p>
+                <div className="w-full max-w-md space-y-4">
+                   <div className="flex items-center gap-4 text-xs font-medium opacity-80">
+                      <span>1:45</span>
+                      <div className="flex-1 h-1.5 bg-black/20 rounded-full overflow-hidden">
+                         <div className="h-full bg-white w-[30%]"></div>
+                      </div>
+                      <span>5:30</span>
+                   </div>
+                   <div className="flex items-center justify-center gap-8">
+                      <button className="p-3 hover:bg-white/10 rounded-full transition-colors"><SkipBack size={32} fill="currentColor"/></button>
+                      <button onClick={() => setIsPlaying(!isPlaying)} className="w-20 h-20 bg-white text-orange-600 rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
+                         {isPlaying ? <Pause size={36} fill="currentColor"/> : <Play size={36} fill="currentColor" className="ml-2"/>}
+                      </button>
+                      <button className="p-3 hover:bg-white/10 rounded-full transition-colors"><SkipForward size={32} fill="currentColor"/></button>
+                   </div>
+                </div>
+             </div>
+          </div>
+       </div>
+    </div>
+  );
+};
 
+// --- MAIN APP ---
 export default function App() {
   const [currentTab, setCurrentTab] = useState('home');
   const [userName, setUserName] = useState(null);
@@ -634,7 +674,7 @@ export default function App() {
       case 'wellness': return <WellnessScreen />;
       case 'games': return <BrainGamesScreen />;
       case 'yoga': return <YogaScreen />;
-      case 'social': return <div className="p-12 text-center text-gray-400">Community features coming soon.</div>;
+      case 'social': return <CommunityScreen />; // NOW ACTIVATED
       default: return <HomeScreen setCurrentTab={setCurrentTab} userName={userName} />;
     }
   };
@@ -646,14 +686,12 @@ export default function App() {
   return (
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex">
       <Sidebar currentTab={currentTab} setCurrentTab={setCurrentTab} user={userName} onLogout={handleLogout} />
-      
       <div className="flex-1 ml-0 md:ml-64 flex flex-col min-h-screen">
          <TopHeader />
          <main className="flex-1 max-w-7xl w-full mx-auto">
             {renderContent()}
          </main>
       </div>
-
       <style>{`
         .font-hindi { font-family: 'Noto Sans Devanagari', sans-serif; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
